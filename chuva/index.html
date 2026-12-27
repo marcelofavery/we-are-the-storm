@@ -172,7 +172,7 @@ function look(p,t,R=3){
 
 /* ---------- risco: 0 seco, 1 pode chover, 2 chuva, 3 temporal ---------- */
 function risk(i,t){
-  if(!W){const z=RD&&t-Date.now()<=RADMAX*MIN?look(R.pts[i],t):0;return{l:z>=45?3:z>=25?2:z>=15?1:0,mm:0,pr:0,src:'radar',t}}
+  if(!W){const z=RD&&t-Date.now()<=RADMAX*MIN?look(R.pts[i],t):0;const l=z>=45?3:z>=25?2:z>=15?1:0;return{l:l||(RD&&look(R.pts[i],RD.now.t,5)>=25?1:0),mm:0,pr:0,src:'radar',t}}
   const h=W[i],k=h.time.findIndex(s=>s*1000>=t);if(k<0)return null;
   const mm=h.precipitation[k]||0,pr=h.precipitation_probability?.[k]??(mm>=.5?60:mm>0?35:10),wc=h.weather_code[k]||0;
   let l=(wc>=95&&pr>=50)||mm>=7?3:pr>=65||(mm>=1&&pr>=40)?2:pr>=30||mm>=.3?1:0,src='previsão';
@@ -195,8 +195,9 @@ const cap=s=>s[0].toUpperCase()+s.slice(1);
 function verdict(){
   $('plan').hidden=!W;if(!W&&Date.now()-RD.now.t>40*MIN){$('verdict').textContent='Sem dados recentes';$('sub').textContent='A previsão está fora do ar e a última imagem do radar é antiga. Tente de novo em alguns minutos.';return}
   if(!W){const m=Math.max(...deps[0].p.filter(x=>x.t-Date.now()<=RADMAX*MIN).map(x=>x.l));
-    $('verdict').textContent=['Radar sem chuva no caminho','Pode chover no caminho','Chuva no caminho','Temporal no caminho'][m];
-    $('sub').textContent='Saindo agora, na próxima 1h30, só pelo radar. A previsão por hora está fora do ar, então não dá para comparar horários de saída nem analisar o resto da viagem.';return}
+    $('verdict').textContent=['Sem chuva na próxima 1h30','Pode chover na próxima 1h30','Chuva na próxima 1h30','Temporal na próxima 1h30'][m];
+    const far=[...new Set(R.pts.filter((p,i)=>deps[0].p[i].t-Date.now()>RADMAX*MIN&&look(p,RD.now.t,5)>=25).map(p=>p.n).filter(Boolean))].slice(0,4);
+    $('sub').textContent='Saindo agora, só pelo radar. '+(far.length?`Atenção: mais adiante na rota, está chovendo agora perto de ${far.join(', ')}. `:'')+'A previsão por hora está fora do ar, então não dá para comparar horários de saída nem analisar o resto da viagem.';return}
   const n=deps[0],near=deps.filter(d=>d.t-n.t<=12*60*MIN),m=Math.min(...near.map(d=>d.sc)),b=near.find(d=>d.sc<=m+.03);
   if(n.sc-b.sc<.12){$('verdict').textContent=n.max===0?'Pode sair agora: rota seca':n.max===1?'Pode sair agora, com chance de chuva':'Esperar não ajuda muito';
     $('sub').textContent=`Saindo agora: ${describe(n)}.`+(n.max>1?' Nas próximas 12 horas não há horário bem melhor.':'')}
