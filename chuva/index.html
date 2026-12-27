@@ -62,10 +62,10 @@ a{color:inherit}[hidden]{display:none!important}
 <p id="here" aria-live="polite"></p><p id="ahead" aria-live="polite"></p>
 <p class="mut" id="tap"></p>
 <div id="mw"><div id="map"></div><button id="loc">Mostrar onde estou</button></div><div id="times"></div><p class="mut" id="rad"></p>
-<h2>Que horas sair</h2><p class="mut">Quanto mais alta a barra, maior a parte da viagem com risco de chuva. Toque num horário.</p>
+<div id="plan"><h2>Que horas sair</h2><p class="mut">Quanto mais alta a barra, maior a parte da viagem com risco de chuva. Toque num horário.</p>
 <div id="bars"></div>
 <div id="key"><span style="--c:var(--l0)">Seco</span><span style="--c:var(--l1)">Pode chover</span><span style="--c:var(--l2)">Chuva provável</span><span style="--c:var(--l3)">Temporal</span></div>
-<h2 id="ht"></h2><ul id="legs"></ul>
+<h2 id="ht"></h2><ul id="legs"></ul></div>
 </div>
 <footer class="mut"><p>Até cerca de 1h30 à frente, a análise usa o radar e o deslocamento das áreas de chuva. Depois disso, usa a previsão por hora em pontos da rota. Temporal de verão pode nascer em minutos, então confira de novo antes de sair e não use dirigindo.</p>
 <p>Mapa: Esri. Radar: <a href="https://www.rainviewer.com/">Weather data by RainViewer</a>. Nuvens: NASA EOSDIS GIBS, satélite GOES-East. Previsão: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Rota: <a href="https://project-osrm.org/">OSRM</a>, © OpenStreetMap.</p></footer>
@@ -83,7 +83,7 @@ const HERE='Minha posição';
 let A={n:'Monte Alto',lat:-21.2611,lon:-48.4966}, B={n:'São Paulo',lat:-23.5505,lon:-46.6333};
 try{const s=JSON.parse(localStorage.rota);if(s.A.lat&&s.B.lat){A=s.A;B=s.B}}catch{}
 let names,me=null,dot,ring,satL,wid=null,typed=false,seen=0,why='',go2=false,play=null;const inSP=p=>p.la>-25.6&&p.la<-19.5&&p.lo>-53.4&&p.lo<-43.9;
-let R=null,W=null,RD=null,sel=0,deps=[],map,lay,ov,frame=0,run=0,auto=true;
+let wt=0,R=null,W=null,RD=null,sel=0,deps=[],map,lay,ov,frame=0,run=0,auto=true;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const hm=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});
 const dy=t=>new Date(t).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
@@ -172,6 +172,7 @@ function look(p,t,R=3){
 
 /* ---------- risco: 0 seco, 1 pode chover, 2 chuva, 3 temporal ---------- */
 function risk(i,t){
+  if(!W){const z=RD&&t-Date.now()<=RADMAX*MIN?look(R.pts[i],t):0;return{l:z>=45?3:z>=25?2:z>=15?1:0,mm:0,pr:0,src:'radar',t}}
   const h=W[i],k=h.time.findIndex(s=>s*1000>=t);if(k<0)return null;
   const mm=h.precipitation[k]||0,pr=h.precipitation_probability?.[k]??(mm>=.5?60:mm>0?35:10),wc=h.weather_code[k]||0;
   let l=(wc>=95&&pr>=50)||mm>=7?3:pr>=65||(mm>=1&&pr>=40)?2:pr>=30||mm>=.3?1:0,src='previsão';
@@ -192,6 +193,10 @@ function compute(){
 const describe=d=>d.max===0?'pista seca em toda a rota':d.max===1?`pode chover em ${Math.round(d.wet*100)}% da rota`:`${d.max===3?'risco de temporal':'chuva provável'} em ${Math.round(d.p.filter(x=>x.l>=2).length/d.p.length*100)}% da rota`;
 const cap=s=>s[0].toUpperCase()+s.slice(1);
 function verdict(){
+  $('plan').hidden=!W;if(!W&&Date.now()-RD.now.t>40*MIN){$('verdict').textContent='Sem dados recentes';$('sub').textContent='A previsão está fora do ar e a última imagem do radar é antiga. Tente de novo em alguns minutos.';return}
+  if(!W){const m=Math.max(...deps[0].p.filter(x=>x.t-Date.now()<=RADMAX*MIN).map(x=>x.l));
+    $('verdict').textContent=['Radar sem chuva no caminho','Pode chover no caminho','Chuva no caminho','Temporal no caminho'][m];
+    $('sub').textContent='Saindo agora, na próxima 1h30, só pelo radar. A previsão por hora está fora do ar, então não dá para comparar horários de saída nem analisar o resto da viagem.';return}
   const n=deps[0],near=deps.filter(d=>d.t-n.t<=12*60*MIN),m=Math.min(...near.map(d=>d.sc)),b=near.find(d=>d.sc<=m+.03);
   if(n.sc-b.sc<.12){$('verdict').textContent=n.max===0?'Pode sair agora: rota seca':n.max===1?'Pode sair agora, com chance de chuva':'Esperar não ajuda muito';
     $('sub').textContent=`Saindo agora: ${describe(n)}.`+(n.max>1?' Nas próximas 12 horas não há horário bem melhor.':'')}
@@ -297,11 +302,11 @@ function title(){const T=RD?[...RD.fs.map(f=>[f.t,0]),...(RD.v?[15,30,45,60]:[])
   $('mt').textContent=!q?(me?'Você no mapa':`Rota até ${B.n}`):`${me?'Você e a chuva':'Chuva na rota'} às ${hm(q[0])}${q[1]?' (estimativa)':''}`}
 
 async function load(newRoute){
-  const id=++run;$('msg').hidden=true;$('go').textContent='Analisando…';
+  const id=++run,fresh=!newRoute&&W&&Date.now()-wt<30*MIN;$('msg').hidden=true;$('go').textContent='Analisando…';
   try{
     if(newRoute){if(!deps.length){$('verdict').textContent='Carregando a rota…';$('sub').textContent=''}if(!map)$('out').hidden=true;sel=0;auto=true;const r=await route();if(id!==run)return;R=r}
-    const[w,r]=await Promise.allSettled([weather(),radar()]);if(id!==run)return;if(w.status!=='fulfilled')throw w.reason;
-    W=w.value;RD=r.status==='fulfilled'?r.value:null;if(RD&&auto)frame=RD.fs.length-1;
+    const[w,r]=await Promise.allSettled([fresh?W:weather(),radar()]);if(id!==run)return;if(w.status!=='fulfilled'&&r.status!=='fulfilled')throw w.reason;
+    if(w.status==='fulfilled'){W=w.value;if(!fresh)wt=Date.now()}else W=null;RD=r.status==='fulfilled'?r.value:null;if(RD&&auto)frame=RD.fs.length-1;
     compute();$('out').hidden=false;verdict();draw();pos();
   }catch(e){if(id!==run)return;console.error(e);if(newRoute||!deps.length)$('verdict').textContent='Sem dados ao vivo';$('msg').hidden=false;
     $('msg').textContent='Não consegui buscar os dados ao vivo. Se você está vendo a prévia dentro do Claude, baixe o arquivo e abra no Chrome. Se já está no navegador, confira a internet e toque em Analisar rota.'}
